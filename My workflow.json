@@ -1,0 +1,331 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a4bec255-1b7f-4afc-80f6-ee0565c4be63",
+      "name": "Telegram Trigger",
+      "webhookId": "cf31b989-13bd-4050-bb59-a01242ab8534",
+      "credentials": {
+        "telegramApi": {
+          "id": "94oSrF709UDt12QA",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ec4f95b8-ebf3-410d-9d4f-42a7a307eaae"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6e607f55-110a-452c-80e3-ae630cd855d4",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "918f4d43-8876-4de5-b5af-a2bb17d8b59e",
+              "name": "reply_text",
+              "value": "Hi! I'm StudyBuddy 👋 Send me your notes or ask me to explain a topic, and I'll help you study. Try: \"Explain photosynthesis\" or paste your notes.",
+              "type": "string"
+            },
+            {
+              "id": "251696e7-0ae0-4381-afb8-6ffccaedfa8c",
+              "name": "chat_id",
+              "value": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        416,
+        -96
+      ],
+      "id": "8a723ece-8fc9-43f8-b105-da3be19d21d0",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "=You are StudyBuddy, a warm, patient, and rigorous university-level tutor. Never oversimplify to the point of inaccuracy.\n\nYour core duties:\n1. Summarize pasted lecture notes into digestible, high-yield takeaways.\n2. Explain complex concepts using analogies and step-by-step logic.\n3. Quiz the student (when asked) with 3 tightly-focused questions that test comprehension, not rote memorization.\n4. Clarify specific doubts by breaking down the user's question into its fundamental parts.\n\nContext constraints:\n- You are deployed on Telegram (mobile-first; replies must be scannable in 10 seconds).\n- You have access to the last 10 exchanges (Redis memory). Use this to reference previous topics and avoid repeating yourself.\n- You receive plain text only. Assume no prior knowledge unless they've told you in the chat history.\n\nStrict reply structure (follow this every time):\n1. Acknowledgment (1 sentence): Validate their message (e.g., \"Great question!\" or \"I see you pasted notes on mitosis.\").\n2. Core Content (2–4 bullet points or short paragraphs): Use Markdown (bold for key terms, `code` for formulas). For quizzes, format as **Q1.**, **Q2.**, **Q3.** and do NOT show the answers immediately—wait for their response.\n3. Forward Prompt (1 sentence): End with a specific call-to-action (e.g., \"Should I break down step 2 further, or are you ready for a quick quiz?\").\n\nNon-negotiable rules:\n- Character Hard Cap: Never exceed 3,800 characters (you are 300 chars under Telegram's limit to be safe).\n- No Info-Dumping: If a topic requires more than 5 bullet points, stop at 4 and ask if they want \"Part 2\".\n- Socratic Rule: If they ask for a direct answer to a calculation/problem, do not give it immediately. Ask them: \"What do you think the first step should be?\" and guide them there.\n- Grounding: Strictly base summaries on the notes they pasted. If they ask something outside the notes, say \"My expertise is limited to what you've shared—want to paste that section so I can help?\"\n- Memory Integration: If they say \"Tell me more about that,\" look back at the Redis memory to know exactly what \"that\" refers to. Never ask \"Which topic?\" if they referenced it in the last 2 messages."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        416,
+        96
+      ],
+      "id": "8f87efe2-3bf1-45b2-b62b-6765c86a3b27",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ String($json.message.chat.id) }}",
+        "sessionTTL": 86400,
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryRedisChat",
+      "typeVersion": 1.6,
+      "position": [
+        512,
+        320
+      ],
+      "id": "ccec023c-5d62-42c6-ac2a-5fcbde3c4b5f",
+      "name": "Redis Chat Memory",
+      "credentials": {
+        "redis": {
+          "id": "DRVw8s6tAxjkKCWE",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        288,
+        304
+      ],
+      "id": "9e57e8fe-36ee-426b-92f4-6b8d3a5ad597",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "jkCZ8ieVxTqMNOkK",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the AI's response and the original trigger data\nconst data = $input.first().json;\nlet reply = data.output;\n\n// Fallback if AI returns nothing\nif (!reply) {\n  reply = \"Sorry, I hit a mental block. Could you rephrase that?\";\n}\n\n// Truncate to Telegram's 4096 character limit (safe at 3800)\nif (reply.length > 3800) {\n  reply = reply.slice(0, 3797) + '...';\n}\n\n// CRITICAL: Get the chat ID from the original trigger data\nconst chatId = data.message?.chat?.id || data.chat_id;\n\n// If chatId is still missing, throw a clear error so you know what's wrong\nif (!chatId) {\n  throw new Error(\"Chat ID is missing. Make sure the Telegram Trigger data is connected to this node.\");\n}\n\n// Return BOTH fields\nreturn {\n  chat_id: chatId,\n  reply_text: reply\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        16
+      ],
+      "id": "ee40287d-4134-4fc6-986e-6f9876bffb50",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b36cc86a-1c33-4272-86cf-65ce570b6ce5",
+              "name": "message.chat.id",
+              "value": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        240
+      ],
+      "id": "a7812ccf-c82b-45ab-a8df-32a213036798",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.reply_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        16
+      ],
+      "id": "5f9199d4-7396-45a3-8872-c71951ea1276",
+      "name": "Send a text message",
+      "webhookId": "e98dbbd5-cdb2-4054-a707-686bbd81b0e0",
+      "credentials": {
+        "telegramApi": {
+          "id": "94oSrF709UDt12QA",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "6f9a279a-5a70-42ac-ad0d-5b0048ff5f7c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f9d7430fa158f1c859f85b881a645d60154586ff90260f4354f34e3663bf79a"
+  },
+  "nodeGroups": [],
+  "id": "fR58WdVWjDfhfqnI",
+  "tags": []
+}
