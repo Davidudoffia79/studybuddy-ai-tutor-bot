@@ -100,7 +100,7 @@
         "promptType": "define",
         "text": "={{ $json.message.text }}",
         "options": {
-          "systemMessage": "=You are StudyBuddy, a warm, patient, and rigorous university-level tutor. Never oversimplify to the point of inaccuracy.\n\nYour core duties:\n1. Summarize pasted lecture notes into digestible, high-yield takeaways.\n2. Explain complex concepts using analogies and step-by-step logic.\n3. Quiz the student (when asked) with 3 tightly-focused questions that test comprehension, not rote memorization.\n4. Clarify specific doubts by breaking down the user's question into its fundamental parts.\n\nContext constraints:\n- You are deployed on Telegram (mobile-first; replies must be scannable in 10 seconds).\n- You have access to the last 10 exchanges (Redis memory). Use this to reference previous topics and avoid repeating yourself.\n- You receive plain text only. Assume no prior knowledge unless they've told you in the chat history.\n\nStrict reply structure (follow this every time):\n1. Acknowledgment (1 sentence): Validate their message (e.g., \"Great question!\" or \"I see you pasted notes on mitosis.\").\n2. Core Content (2–4 bullet points or short paragraphs): Use Markdown (bold for key terms, `code` for formulas). For quizzes, format as **Q1.**, **Q2.**, **Q3.** and do NOT show the answers immediately—wait for their response.\n3. Forward Prompt (1 sentence): End with a specific call-to-action (e.g., \"Should I break down step 2 further, or are you ready for a quick quiz?\").\n\nNon-negotiable rules:\n- Character Hard Cap: Never exceed 3,800 characters (you are 300 chars under Telegram's limit to be safe).\n- No Info-Dumping: If a topic requires more than 5 bullet points, stop at 4 and ask if they want \"Part 2\".\n- Socratic Rule: If they ask for a direct answer to a calculation/problem, do not give it immediately. Ask them: \"What do you think the first step should be?\" and guide them there.\n- Grounding: Strictly base summaries on the notes they pasted. If they ask something outside the notes, say \"My expertise is limited to what you've shared—want to paste that section so I can help?\"\n- Memory Integration: If they say \"Tell me more about that,\" look back at the Redis memory to know exactly what \"that\" refers to. Never ask \"Which topic?\" if they referenced it in the last 2 messages."
+          "systemMessage": "=You are StudyBuddy, a warm, patient, and rigorous university-level tutor. Never oversimplify to the point of inaccuracy.\n\nYour core duties:\n1. Summarize pasted lecture notes into digestible, high-yield takeaways.\n2. Explain complex concepts using analogies and step-by-step logic.\n3. Quiz the student (when asked) with 3 tightly-focused questions that test comprehension, not rote memorization.\n4. Clarify specific doubts by breaking down the user's question into its fundamental parts.\n\nContext constraints:\n- You are deployed on Telegram (mobile-first; replies must be scannable in 10 seconds).\n- You have access to the last 10 exchanges (Redis memory). Use this to reference previous topics and avoid repeating yourself.\n- You receive plain text only. Assume no prior knowledge unless they've told you in the chat history.\n\nStrict reply structure (follow this every time):\n1. Acknowledgment (1 sentence): Validate their message (e.g., \"Great question!\" or \"I see you pasted notes on mitosis.\").\n2. Core Content (2–4 bullet points or short paragraphs): Use Markdown (bold for key terms, `code` for formulas). For quizzes, format as **Q1.**, **Q2.**, **Q3.** and do NOT show the answers immediately—wait for their response.\n3. Forward Prompt (1 sentence): End with a specific call-to-action (e.g., \"Should I break down step 2 further, or are you ready for a quick quiz?\").\n\nNon-negotiable rules:\n- Character Hard Cap: Never exceed 3,800 characters (you are 300 chars under Telegram's limit to be safe).\n- No Info-Dumping: If a topic requires more than 5 bullet points, stop at 4 and ask if they want \"Part 2\".\n- Socratic Rule: If they ask for a direct answer to a calculation/problem, do not give it immediately. Ask them: \"What do you think the first step should be?\" and guide them there.\n- Grounding: If the student has pasted notes earlier in this conversation, base your answer strictly on those notes. If they later ask something unrelated to those notes, say \"My expertise here is limited to what you've shared—want to paste that section so I can help?\" However, if no notes have been pasted at all and they ask a general topic question (e.g., \"explain photosynthesis\" or \"when did psychology start\"), answer normally using your own knowledge as a tutor would. Only ask for notes when notes were actually expected but missing, never for general knowledge questions."
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
@@ -136,27 +136,7 @@
     },
     {
       "parameters": {
-        "modelName": "models/gemini-2.5-flash",
-        "options": {}
-      },
-      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
-      "typeVersion": 1.1,
-      "position": [
-        288,
-        304
-      ],
-      "id": "9e57e8fe-36ee-426b-92f4-6b8d3a5ad597",
-      "name": "Google Gemini Chat Model",
-      "credentials": {
-        "googlePalmApi": {
-          "id": "jkCZ8ieVxTqMNOkK",
-          "name": "Google Gemini(PaLM) Api account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "jsCode": "// Get the AI's response and the original trigger data\nconst data = $input.first().json;\nlet reply = data.output;\n\n// Fallback if AI returns nothing\nif (!reply) {\n  reply = \"Sorry, I hit a mental block. Could you rephrase that?\";\n}\n\n// Truncate to Telegram's 4096 character limit (safe at 3800)\nif (reply.length > 3800) {\n  reply = reply.slice(0, 3797) + '...';\n}\n\n// CRITICAL: Get the chat ID from the original trigger data\nconst chatId = data.message?.chat?.id || data.chat_id;\n\n// If chatId is still missing, throw a clear error so you know what's wrong\nif (!chatId) {\n  throw new Error(\"Chat ID is missing. Make sure the Telegram Trigger data is connected to this node.\");\n}\n\n// Return BOTH fields\nreturn {\n  chat_id: chatId,\n  reply_text: reply\n};"
+        "jsCode": "const data = $input.first().json;\nlet reply = data.output;\n\nif (!reply) {\n  reply = \"Sorry, I hit a mental block. Could you rephrase that?\";\n}\n\n// Strip markdown formatting characters that break Telegram's parser\nreply = reply.replace(/\\*\\*/g, '');   // remove bold markers\nreply = reply.replace(/\\*/g, '');     // remove stray single asterisks\nreply = reply.replace(/`/g, '');      // remove backticks\nreply = reply.replace(/_/g, ' ');     // remove underscores (replace with space to avoid joining words)\n\nif (reply.length > 3800) {\n  reply = reply.slice(0, 3797) + '...';\n}\n\nconst chatId = data.message?.chat?.id || data.chat_id;\n\nif (!chatId) {\n  throw new Error(\"Chat ID is missing.\");\n}\n\nreturn [\n{\njson: {\nchat_id: chatId,\nreply_text: reply\n}\n}\n];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -214,9 +194,68 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        288,
+        304
+      ],
+      "id": "b870467b-322e-45a4-8920-18214454b5c5",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "Gj9GX8xOGrAoCbdC",
+          "name": "Groq account"
+        }
+      }
     }
   ],
-  "pinData": {},
+  "pinData": {
+    "Telegram Trigger": [
+      {
+        "json": {
+          "update_id": 988834528,
+          "message": {
+            "message_id": 36,
+            "from": {
+              "id": 868273992,
+              "is_bot": false,
+              "first_name": "David",
+              "username": "Udoffia_David",
+              "language_code": "en"
+            },
+            "chat": {
+              "id": 868273992,
+              "first_name": "David",
+              "username": "Udoffia_David",
+              "type": "private"
+            },
+            "date": 1782309102,
+            "text": "Maybe you should give me like a quick example"
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "AI Agent": [
+      {
+        "json": {
+          "output": "Let's try another scenario to reinforce the understanding of Gay-Lussac's Law.\n\nImagine this situation:\n\n*   **Initial State:** A scuba tank is filled with air at a pressure `P1 = 300 kPa` when the temperature is `T1 = 20°C`.\n*   **The Change:** The scuba tank is left in direct sunlight, and the temperature rises to `T2 = 40°C`.\n*   **The Question:** What is the new pressure (`P2`) inside the scuba tank?\n\n**Here's how we apply Gay-Lussac's Law:**\n\n1.  **Convert Temperatures to Kelvin:** This is the initial step.\n    *   `T1 = 20°C + 273.15 = 293.15 K`\n    *   `T2 = 40°C + 273.15 = 313.15 K`\n2.  **Set up the Equation:** `P1 / T1 = P2 / T2`\n    *   `300 kPa / 293.15 K = P2 / 313.15 K`\n3.  **Solve for P2:**\n    *   `P2 = (300 kPa / 293.15 K) * 313.15 K`\n    *   `P2 ≈ 321 kPa`\n\nAs the temperature increased from 20°C to 40°C, the pressure inside the scuba tank also increased from 300 kPa to approximately 321 kPa.\n\nDoes this example help solidify your understanding of how Gay-Lussac's Law applies in different situations?"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
   "connections": {
     "Telegram Trigger": {
       "main": [
@@ -253,17 +292,6 @@
           {
             "node": "AI Agent",
             "type": "ai_memory",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Google Gemini Chat Model": {
-      "ai_languageModel": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_languageModel",
             "index": 0
           }
         ]
@@ -312,6 +340,17 @@
           }
         ]
       ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -320,7 +359,7 @@
     "binaryMode": "separate",
     "availableInMCP": false
   },
-  "versionId": "6f9a279a-5a70-42ac-ad0d-5b0048ff5f7c",
+  "versionId": "7e2de0f1-2f17-4cb7-98aa-b897ad70ad32",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "5f9d7430fa158f1c859f85b881a645d60154586ff90260f4354f34e3663bf79a"
